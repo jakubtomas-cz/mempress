@@ -1,0 +1,11 @@
+{
+   "$schema": "https://wails.io/schemas/config.v2.json",
+   "name": "mempress",
+   "outputfilename": "mempress",
+   "frontend:install": "echo Done",
+   "frontend:build": "echo Done",
+   "author": {
+     "name": "Jakub Tomáš",
+     "email": "jakubtomas.cz"
+   }
+}
