@@ -1,6 +1,6 @@
 # mempress
 
-A small macOS utility that displays real-time memory pressure as a scrolling bar graph. **Built for monitoring RAM pressure while running local AI models.**
+A small macOS utility that displays real-time memory pressure as a scrolling bar graph. **Built for monitoring RAM usage and pressure while running local AI models.**
 
 ![mempress Screenshot](mempress.png)
 
