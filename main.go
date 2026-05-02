@@ -18,8 +18,17 @@ import (
 //go:embed frontend/dist/*
 var assets embed.FS
 
+// MemoryInfo holds memory pressure and usage data
+type MemoryInfo struct {
+	Pressure int     `json:"pressure"`
+	UsedGB   float64 `json:"usedGB"`
+	TotalGB  float64 `json:"totalGB"`
+}
+
 // MemoryPressureService provides methods to measure system memory pressure
-type MemoryPressureService struct{}
+type MemoryPressureService struct {
+	memoryTotal float64
+}
 
 // MeasurePressure executes the memory_pressure CLI command,
 // parses the last line output, and returns the current memory pressure (0-100).
@@ -53,6 +62,59 @@ func (m *MemoryPressureService) MeasurePressure() (int, error) {
 	return 100 - freeMem, nil
 }
 
+// initMemoryTotal reads the total system memory in GB once at startup
+func (m *MemoryPressureService) initMemoryTotal() error {
+	cmd := exec.Command("sh", "-c", "sysctl -n hw.memsize | awk '{print $1 / 1024^3}'")
+	output, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("reading total memory: %w", err)
+	}
+
+	total, err := strconv.ParseFloat(strings.TrimSpace(string(output)), 64)
+	if err != nil {
+		return fmt.Errorf("parsing total memory: %w", err)
+	}
+
+	m.memoryTotal = total
+	return nil
+}
+
+// GetMemoryInfo returns current memory pressure and usage
+func (m *MemoryPressureService) GetMemoryInfo() *MemoryInfo {
+	pressure, err := m.MeasurePressure()
+	if err != nil {
+		log.Printf("[mempress] pressure measurement failed: %v", err)
+		pressure = 0
+	}
+
+	usedGB := m.memoryUsageGB()
+
+	return &MemoryInfo{
+		Pressure: pressure,
+		UsedGB:   usedGB,
+		TotalGB:  m.memoryTotal,
+	}
+}
+
+// memoryUsageGB reads current memory usage in GB from memory_pressure
+func (m *MemoryPressureService) memoryUsageGB() float64 {
+	cmd := exec.Command("sh", "-c",
+		`vm_stat | python3 -c "import sys, re; out = sys.stdin.read(); ps = 16384; d = {m.group(1).strip(): int(m.group(2)) for m in re.finditer(r'([^:]+):\s+(\d+)\.', out)}; used = (d.get('Anonymous pages',0) + d.get('Pages wired down',0) + d.get('Pages occupied by compressor',0) - d.get('Pages purgeable',0)) * ps / 1024**3; print(f'{used:.2f}')"`)
+	output, err := cmd.Output()
+	if err != nil {
+		log.Printf("[mempress] memory usage measurement failed: %v", err)
+		return 0
+	}
+
+	usage, err := strconv.ParseFloat(strings.TrimSpace(string(output)), 64)
+	if err != nil {
+		log.Printf("[mempress] parsing memory usage failed: %v", err)
+		return 0
+	}
+
+	return usage
+}
+
 func main() {
 	// Create service instance
 	service := &MemoryPressureService{}
@@ -70,6 +132,9 @@ func main() {
 		HideWindowOnClose: false,
 		OnStartup: func(ctx context.Context) {
 			log.Println("[mempress] started - monitoring memory pressure")
+			if err := service.initMemoryTotal(); err != nil {
+				log.Printf("[mempress] failed to read total memory: %v", err)
+			}
 		},
 		Bind: []interface{}{service},
 		AssetServer: &assetserver.Options{
