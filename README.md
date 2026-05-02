@@ -14,16 +14,20 @@ mempress opens a **small always-on-top window** showing your system's memory pre
 | 70–80%   | Orange | Moderate pressure |
 | 80–100%  | Red    | High pressure     |
 
+The bottom bar also displays current memory usage: `PRESSURE | USED / TOTAL GB` (e.g., `48% | 32 / 48 GB`).
+
 ## How it works
 
-1. Calls the `memory_pressure` macOS CLI tool every 1.5 seconds
-2. Parses the free memory percentage from the output
-3. Calculates pressure: `100 - free%`
-4. Displays the last 100 readings as a scrolling bar graph
+1. Reads total system memory at startup via `sysctl -n hw.memsize`
+2. Calls `vm_stat | python3` every 1.5 seconds to calculate used memory (anonymous + wired down + compressor - purgeable)
+3. Calls the `memory_pressure` macOS CLI tool every 1.5 seconds to get free memory percentage
+4. Calculates pressure: `100 - free%`
+5. Displays the last 100 readings as a scrolling bar graph
 
 ## Requirements
 
 - macOS (uses the built-in `memory_pressure` command)
+- Python 3 (used to parse `vm_stat` output for memory usage)
 - Go 1.26+
 - [Wails CLI](https://wails.io/) (required — this app cannot be built with `go build` alone)
 
